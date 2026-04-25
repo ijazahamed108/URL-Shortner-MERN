@@ -1,0 +1,25 @@
+.appShell {
+  min-height: 100svh;
+  display: flex;
+  align-items: stretch;
+}
+
+.appContainer {
+  padding-top: 48px;
+  padding-bottom: 48px;
+}
+
+.title {
+  letter-spacing: -0.02em;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+}
+
+.mono {
+  font-family: var(--mono);
+}
