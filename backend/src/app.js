@@ -2,13 +2,13 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import mongoSanitize from 'express-mongo-sanitize';
 import hpp from 'hpp';
 import compression from 'compression';
 import morgan from 'morgan';
 import { env } from './config/env.js';
 import shortenRoutes from './routes/shorten.js';
 import { notFound, errorHandler } from './middleware/error.js';
+import { mongoSanitize } from './middleware/sanitize.js';
 
 export function createApp() {
   const app = express();
@@ -27,7 +27,7 @@ export function createApp() {
   );
 
   app.use(express.json({ limit: '20kb' }));
-  app.use(mongoSanitize());
+  app.use(mongoSanitize);
   app.use(hpp());
   app.use(compression());
 
@@ -54,7 +54,7 @@ export function createApp() {
       const doc = await ShortUrl.findOneAndUpdate(
         { code, expiresAt: { $gt: new Date() } },
         { $inc: { clicks: 1 }, $set: { lastAccessedAt: new Date() } },
-        { new: false }
+        { returnDocument: 'before' }
       ).lean();
       if (!doc) return res.status(404).json({ message: 'Short URL not found' });
       return res.redirect(302, doc.originalUrl);

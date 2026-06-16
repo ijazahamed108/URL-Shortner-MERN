@@ -1,0 +1,43 @@
+# Production stack for a single EC2 free-tier instance.
+# MongoDB is hosted on Atlas (M0 free tier), so there is no local mongo here.
+# Caddy terminates HTTPS automatically (Let's Encrypt) and reverse-proxies to the API.
+#
+# Required env vars on the host (e.g. in an .env file next to this compose file):
+#   MONGO_URI      - Atlas connection string
+#   BASE_URL       - https://<your-domain>   (used to build short links)
+#   CORS_ORIGINS   - https://<your-frontend-domain>
+#   SITE_ADDRESS   - <your-domain>           (the domain Caddy gets a cert for)
+#
+# Usage: docker compose -f docker-compose.prod.yml up -d --build
+services:
+  api:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      MONGO_URI: ${MONGO_URI}
+      BASE_URL: ${BASE_URL}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      TRUST_PROXY: "true"
+    expose:
+      - "5000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -86,7 +86,7 @@ Implemented:
 - **CORS**: restrict origins via `CORS_ORIGINS` env.
 - **Rate limiting**: `express-rate-limit` (configurable).
 - **HTTP headers**: `helmet()`.
-- **Mongo operator injection mitigation**: `express-mongo-sanitize`.
+- **Mongo operator injection mitigation**: a small Express 5-compatible sanitizer (`middleware/sanitize.js`) that strips `$`-prefixed and dotted keys in place. (The popular `express-mongo-sanitize` reassigns `req.query`, which is a read-only getter in Express 5 and crashes every request — replaced deliberately.)
 - **Parameter pollution protection**: `hpp`.
 - **Smaller attack surface**: disables `x-powered-by`.
 
@@ -96,17 +96,37 @@ Recommended next steps:
 - Add request IDs + structured logging for troubleshooting.
 - Add captcha / per-IP quotas for public deployments.
 
+## Short code generation: design choices & alternatives
+
+Current approach: `nanoid(7)` — a random, URL-safe (`A-Za-z0-9_-`) 7-character code, with the DB `unique` index as the collision backstop (a duplicate insert returns `409`).
+
+- **Key space:** 64^7 ≈ 4.4 trillion codes. By the birthday bound, collision probability stays negligible until billions of links exist, at which point the unique index + retry still guarantees correctness.
+- **Why random over a sequential counter:** no global counter to coordinate across instances (stateless, no single writer), and codes are non-enumerable so users cannot trivially scrape `/0`, `/1`, `/2`...
+
+Alternatives considered:
+
+- **Base62 of an auto-increment counter:** shortest possible codes and zero collisions, but needs a coordinated counter (e.g. a dedicated sequence collection or Redis `INCR`), which adds a write hotspot and enumeration risk.
+- **Key Generation Service (KGS):** pre-generate unique keys into a "available" pool and hand them out; eliminates collision checks on the hot path at the cost of an extra service to operate. The natural next step if write volume ever justified it.
+- **Hash of the URL (e.g. SHA-256 -> base62, truncated):** gives idempotent dedupe for identical URLs but complicates per-user expiry/custom codes and needs collision handling on truncation.
+
 ## Scalability & performance
 
-Read patterns:
+Read/write profile:
 
-- Redirect path is the hottest endpoint; it performs one indexed lookup + atomic update.
+- **Redirect (`GET /:code`) is the hot path** and is read-heavy in any real workload (typical shorteners see ~100:1 reads:writes). It performs a single indexed lookup plus an atomic `$inc`/`$set`.
+- **Create (`POST /api/shorten`)** is comparatively rare and does one indexed insert.
+
+Back-of-envelope: at 1,000 redirects/sec, that is ~86M reads/day. Each is an `O(log n)` lookup on the `code` index — trivially served by a single Mongo node; the bottleneck becomes API CPU and connection pool size well before the index.
 
 Scaling approach:
 
-- **Stateless API**: horizontally scale backend behind a load balancer.
-- **MongoDB indexing**: `code` unique index for lookup; `expiresAt` TTL index for cleanup.
-- **Caching** (future): cache `code -> originalUrl` in Redis for very high redirect volumes, with TTL aligned to `expiresAt`.
+- **Stateless API:** horizontally scale the backend behind a load balancer (no session/local state). Set `TRUST_PROXY=true` so rate limiting sees real client IPs.
+- **MongoDB indexing:** `code` unique index for lookups; `expiresAt` TTL index for hands-off cleanup.
+- **Caching (next bottleneck):** front the redirect lookup with Redis (`code -> originalUrl`, TTL aligned to `expiresAt`). This turns the hot path into an in-memory read and absorbs traffic spikes / hot links.
+- **Decouple analytics:** the per-redirect `$inc` is a synchronous write on the hot path. At high volume, move click tracking to a fire-and-forget queue (e.g. SQS/Kafka) and aggregate asynchronously so redirects stay read-only and fast.
+- **Read scaling:** Mongo replica set with secondary reads, or sharding on `code` (hashed) if a single primary's working set is exceeded.
+
+Known bottlenecks (in order they would appear): API instance CPU -> synchronous click-write contention on hot links -> Mongo connection pool -> single-primary write capacity.
 
 ## Observability
 
@@ -131,5 +151,7 @@ Environment variables (backend):
 
 Frontend:
 
-- `VITE_API_BASE_URL` points to the backend base URL (default `http://localhost:5000`).
+- `VITE_API_BASE_URL` points to the backend base URL (default `http://localhost:5000`). Inlined at build time.
+
+Reference free-tier topology (Atlas M0 + EC2/Docker/Caddy + S3/CloudFront) with step-by-step instructions: see [DEPLOYMENT.md](DEPLOYMENT.md). The app is containerized (`backend/Dockerfile`) and ships with `docker-compose.yml` (local) and `docker-compose.prod.yml` (production behind Caddy auto-HTTPS).
 

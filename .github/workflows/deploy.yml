@@ -1,0 +1,81 @@
+name: Deploy
+
+# Manual deploy. Configure the secrets/variables listed below in
+# GitHub repo Settings -> Secrets and variables -> Actions before running.
+#
+# Repository variables (Settings -> Variables):
+#   VITE_API_BASE_URL     - public backend URL, e.g. https://your-url.duckdns.org
+#   S3_BUCKET             - frontend bucket name
+#   CLOUDFRONT_DIST_ID    - CloudFront distribution id
+#   AWS_REGION            - e.g. us-east-1
+#   EC2_HOST              - EC2 public DNS/IP
+#   EC2_USER              - e.g. ec2-user or ubuntu
+#
+# Repository secrets (Settings -> Secrets):
+#   AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY  - IAM user limited to S3 + CloudFront
+#   EC2_SSH_KEY                                - private key for the EC2 instance
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to deploy
+        type: choice
+        default: both
+        options: [both, frontend, backend]
+
+jobs:
+  frontend:
+    name: Deploy frontend (S3 + CloudFront)
+    if: ${{ inputs.target == 'both' || inputs.target == 'frontend' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install & build
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Sync to S3
+        run: aws s3 sync frontend/dist "s3://${{ vars.S3_BUCKET }}" --delete
+
+      - name: Invalidate CloudFront cache
+        run: >
+          aws cloudfront create-invalidation
+          --distribution-id "${{ vars.CLOUDFRONT_DIST_ID }}"
+          --paths "/*"
+
+  backend:
+    name: Deploy backend (EC2 + Docker)
+    if: ${{ inputs.target == 'both' || inputs.target == 'backend' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ vars.EC2_HOST }}
+          username: ${{ vars.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            set -e
+            cd ~/URL-Shortner-MERN
+            git pull --ff-only
+            docker compose -f docker-compose.prod.yml up -d --build
+            docker image prune -f

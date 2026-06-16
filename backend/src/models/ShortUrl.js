@@ -5,7 +5,7 @@ const shortUrlSchema = new mongoose.Schema(
     code: { type: String, required: true, unique: true, index: true },
     originalUrl: { type: String, required: true },
     createdAt: { type: Date, default: Date.now, required: true },
-    expiresAt: { type: Date, required: true, index: true },
+    expiresAt: { type: Date, required: true },
     clicks: { type: Number, default: 0, required: true },
     lastAccessedAt: { type: Date, default: null },
   },
