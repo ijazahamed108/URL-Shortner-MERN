@@ -15,13 +15,13 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
-      PORT: 5000
+      PORT: 5001
       MONGO_URI: ${MONGO_URI}
       BASE_URL: ${BASE_URL}
       CORS_ORIGINS: ${CORS_ORIGINS}
       TRUST_PROXY: "true"
     expose:
-      - "5000"
+      - "5001"
 
   caddy:
     image: caddy:2-alpine

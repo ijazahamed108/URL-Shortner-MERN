@@ -1,5 +1,5 @@
 # Local development stack: API + MongoDB.
-# Usage: docker compose up --build  (API on http://localhost:5000)
+# Usage: docker compose up --build  (API on http://localhost:5001)
 services:
   mongo:
     image: mongo:7
@@ -18,12 +18,12 @@ services:
     build: ./backend
     restart: unless-stopped
     ports:
-      - "5000:5000"
+      - "5001:5001"
     environment:
       NODE_ENV: production
-      PORT: 5000
+      PORT: 5001
       MONGO_URI: mongodb://mongo:27017/url_shortner
-      BASE_URL: http://localhost:5000
+      BASE_URL: http://localhost:5001
       CORS_ORIGINS: http://localhost:5173
       TRUST_PROXY: "false"
     depends_on:

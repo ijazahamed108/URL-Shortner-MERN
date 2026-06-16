@@ -27,6 +27,26 @@ function computeExpiryDate(expiryMinutes) {
   return new Date(Date.now() + clamped * 60 * 1000);
 }
 
+// Capacity-based eviction: keep at most MAX_LINKS documents. Before inserting a
+// new link, drop the least-used existing links (lowest `clicks`, oldest first)
+// so that after the insert the collection holds at most MAX_LINKS documents.
+async function evictLeastUsedIfNeeded() {
+  const max = env.MAX_LINKS;
+  const count = await ShortUrl.countDocuments();
+  if (count < max) return;
+
+  const overflow = count - max + 1; // make room for the incoming link
+  const victims = await ShortUrl.find()
+    .sort({ clicks: 1, createdAt: 1 })
+    .limit(overflow)
+    .select('_id')
+    .lean();
+
+  if (victims.length > 0) {
+    await ShortUrl.deleteMany({ _id: { $in: victims.map((v) => v._id) } });
+  }
+}
+
 router.post('/', async (req, res, next) => {
   try {
     const parsed = createSchema.safeParse(req.body);
@@ -42,6 +62,8 @@ router.post('/', async (req, res, next) => {
 
     const code = customCode ?? nanoid(env.SHORT_CODE_LENGTH);
     const expiresAt = computeExpiryDate(expiryMinutes);
+
+    await evictLeastUsedIfNeeded();
 
     const doc = await ShortUrl.create({
       code,

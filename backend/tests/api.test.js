@@ -13,12 +13,13 @@ beforeAll(async () => {
   // Env must be set before importing modules that read process.env at load time.
   process.env.NODE_ENV = 'test';
   process.env.MONGO_URI = mongo.getUri();
-  process.env.BASE_URL = 'http://localhost:5000';
+  process.env.BASE_URL = 'http://localhost:5001';
   process.env.CORS_ORIGINS = 'http://localhost:5173';
   process.env.SHORT_CODE_LENGTH = '7';
   process.env.DEFAULT_EXPIRY_MINUTES = '10080';
   process.env.MIN_EXPIRY_MINUTES = '5';
   process.env.MAX_EXPIRY_MINUTES = '60';
+  process.env.MAX_LINKS = '5';
 
   const appModule = await import('../src/app.js');
   app = appModule.createApp();
@@ -56,7 +57,7 @@ describe('POST /api/shorten', () => {
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ originalUrl: 'https://example.com/some/long/path' });
     expect(res.body.code).toHaveLength(7);
-    expect(res.body.shortUrl).toBe(`http://localhost:5000/${res.body.code}`);
+    expect(res.body.shortUrl).toBe(`http://localhost:5001/${res.body.code}`);
     expect(new Date(res.body.expiresAt).getTime()).toBeGreaterThan(Date.now());
   });
 
@@ -132,6 +133,34 @@ describe('GET /:code (redirect)', () => {
 
     const res = await request(app).get('/expired');
     expect(res.status).toBe(404);
+  });
+});
+
+describe('capacity eviction (MAX_LINKS)', () => {
+  const create = (customCode) =>
+    request(app).post('/api/shorten').send({ originalUrl: 'https://example.com', customCode });
+
+  it('caps the collection at MAX_LINKS and evicts the least-used link', async () => {
+    // MAX_LINKS = 5 in this test env. Fill to capacity.
+    for (let i = 1; i <= 5; i += 1) {
+      const res = await create(`keep-${i}`);
+      expect(res.status).toBe(201);
+    }
+    expect(await ShortUrl.countDocuments()).toBe(5);
+
+    // Give every link except `keep-3` some clicks so `keep-3` is the least used.
+    for (const code of ['keep-1', 'keep-2', 'keep-4', 'keep-5']) {
+      await request(app).get(`/${code}`);
+    }
+
+    // Creating a 6th link must evict the least-used one (keep-3), staying at 5.
+    const sixth = await create('keep-6');
+    expect(sixth.status).toBe(201);
+
+    expect(await ShortUrl.countDocuments()).toBe(5);
+    expect(await ShortUrl.findOne({ code: 'keep-3' })).toBeNull();
+    expect(await ShortUrl.findOne({ code: 'keep-6' })).not.toBeNull();
+    expect(await ShortUrl.findOne({ code: 'keep-1' })).not.toBeNull();
   });
 });
 
