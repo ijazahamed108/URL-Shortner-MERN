@@ -3,5 +3,5 @@
 # Caddy automatically provisions and renews a free Let's Encrypt TLS certificate.
 {$SITE_ADDRESS} {
 	encode gzip
-	reverse_proxy api:5000
+	reverse_proxy api:5001
 }

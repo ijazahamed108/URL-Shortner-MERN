@@ -39,9 +39,12 @@ The React SPA is only the link-creation UI. The short link itself (`BASE_URL/{co
 ├── docker-compose.prod.yml     # EC2 prod (API + Caddy, Atlas DB)
 ├── Caddyfile                   # auto-HTTPS reverse proxy
 ├── .github/workflows/          # CI + deploy
+├── LOCAL_SETUP.md              # beginner-friendly local setup & test guide
 ├── DEPLOYMENT.md               # free-tier AWS deploy runbook
 └── SYSTEM_DESIGN.md            # design & scaling notes
 ```
+
+> New here? Follow the step-by-step [LOCAL_SETUP.md](LOCAL_SETUP.md) - it lists every prerequisite and walks you through running and testing the app from scratch.
 
 ## Quick start
 
@@ -51,7 +54,7 @@ Runs the API + MongoDB together:
 
 ```bash
 docker compose up --build
-# API: http://localhost:5000  (health: /health)
+# API: http://localhost:5001  (health: /health)
 ```
 
 Then run the frontend:
@@ -70,7 +73,7 @@ npm run dev          # http://localhost:5173
 cd backend
 cp .env.example .env   # set MONGO_URI (local mongo or Atlas)
 npm install
-npm run dev            # http://localhost:5000
+npm run dev            # http://localhost:5001
 
 # Frontend (new terminal)
 cd frontend
@@ -92,13 +95,13 @@ Root convenience scripts are also available: `npm run dev:backend`, `npm run dev
 
 **Create:**
 ```bash
-curl -X POST http://localhost:5000/api/shorten \
+curl -X POST http://localhost:5001/api/shorten \
   -H 'Content-Type: application/json' \
   -d '{"originalUrl":"https://example.com","customCode":"demo","expiryMinutes":60}'
 ```
 ```json
 { "code": "demo", "originalUrl": "https://example.com",
-  "shortUrl": "http://localhost:5000/demo", "expiresAt": "..." }
+  "shortUrl": "http://localhost:5001/demo", "expiresAt": "..." }
 ```
 
 Responses: `201` created, `400` invalid payload/URL, `409` code already exists, `404` not found/expired.

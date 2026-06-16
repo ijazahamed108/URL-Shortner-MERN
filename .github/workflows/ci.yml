@@ -51,5 +51,5 @@ jobs:
         working-directory: frontend
         env:
           # Build-time API URL. Override via repo variable for real deploys.
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'http://localhost:5000' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'http://localhost:5001' }}
         run: npm run build

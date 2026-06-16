@@ -151,7 +151,7 @@ Environment variables (backend):
 
 Frontend:
 
-- `VITE_API_BASE_URL` points to the backend base URL (default `http://localhost:5000`). Inlined at build time.
+- `VITE_API_BASE_URL` points to the backend base URL (default `http://localhost:5001`). Inlined at build time.
 
 Reference free-tier topology (Atlas M0 + EC2/Docker/Caddy + S3/CloudFront) with step-by-step instructions: see [DEPLOYMENT.md](DEPLOYMENT.md). The app is containerized (`backend/Dockerfile`) and ships with `docker-compose.yml` (local) and `docker-compose.prod.yml` (production behind Caddy auto-HTTPS).
 
